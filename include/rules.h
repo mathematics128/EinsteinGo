@@ -5,21 +5,19 @@
 
 // 全项目共用的纯规则实现：布局编解码、可走棋子、走子合法性、吃子与胜负判定。
 // 裁判、机器人、引擎与界面都基于这里的规则函数工作。
-namespace rules {
+namespace rules
+{
 
 inline constexpr int N = 5;
 inline constexpr int RED = 0;
 inline constexpr int BLUE = 1;
 inline constexpr int EMPTY = 0;
 
-inline constexpr int RED_REGION[6][2] = {
-    { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 0 }, { 1, 1 }, { 2, 0 }
-};
-inline constexpr int BLUE_REGION[6][2] = {
-    { 4, 4 }, { 4, 3 }, { 4, 2 }, { 3, 4 }, { 3, 3 }, { 2, 4 }
-};
+inline constexpr int RED_REGION[6][2] = { { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 0 }, { 1, 1 }, { 2, 0 } };
+inline constexpr int BLUE_REGION[6][2] = { { 4, 4 }, { 4, 3 }, { 4, 2 }, { 3, 4 }, { 3, 3 }, { 2, 4 } };
 
-struct Move {
+struct Move
+{
     int x0 = -1;
     int y0 = -1;
     int x1 = -1;
@@ -55,8 +53,7 @@ inline bool decodeLayout(int code, int permutation[6])
         code %= factorial[index];
         if (selected < 0 || selected >= count) return false;
         permutation[index] = available[selected];
-        for (int move = selected; move + 1 < count; ++move)
-            available[move] = available[move + 1];
+        for (int move = selected; move + 1 < count; ++move) available[move] = available[move + 1];
         --count;
     }
     return true;
@@ -74,8 +71,7 @@ inline int encodeLayout(const int permutation[6])
         while (selected < count && available[selected] != permutation[index]) ++selected;
         if (selected == count) return -1;
         code += selected * factorial[index];
-        for (int move = selected; move + 1 < count; ++move)
-            available[move] = available[move + 1];
+        for (int move = selected; move + 1 < count; ++move) available[move] = available[move + 1];
         --count;
     }
     return code;
@@ -92,17 +88,24 @@ inline void placeLayout(int8_t board[N][N], int color, const int permutation[6])
 inline void directions(int color, int rowSteps[3], int colSteps[3])
 {
     if (color == RED) {
-        rowSteps[0] = 0; colSteps[0] = 1;
-        rowSteps[1] = 1; colSteps[1] = 0;
-        rowSteps[2] = 1; colSteps[2] = 1;
-    } else {
-        rowSteps[0] = 0; colSteps[0] = -1;
-        rowSteps[1] = -1; colSteps[1] = 0;
-        rowSteps[2] = -1; colSteps[2] = -1;
+        rowSteps[0] = 0;
+        colSteps[0] = 1;
+        rowSteps[1] = 1;
+        colSteps[1] = 0;
+        rowSteps[2] = 1;
+        colSteps[2] = 1;
+    }
+    else {
+        rowSteps[0] = 0;
+        colSteps[0] = -1;
+        rowSteps[1] = -1;
+        colSteps[1] = 0;
+        rowSteps[2] = -1;
+        colSteps[2] = -1;
     }
 }
 
-inline bool findPiece(const int8_t board[N][N], int color, int number, int& row, int& col)
+inline bool findPiece(const int8_t board[N][N], int color, int number, int &row, int &col)
 {
     for (int r = 0; r < N; ++r)
         for (int c = 0; c < N; ++c) {
@@ -144,8 +147,7 @@ inline void piecePresence(const int8_t board[N][N], int color, int8_t present[7]
 {
     for (int r = 0; r < N; ++r)
         for (int c = 0; c < N; ++c)
-            if (board[r][c] != EMPTY && colorOf(board[r][c]) == color)
-                present[numberOf(board[r][c])] = 1;
+            if (board[r][c] != EMPTY && colorOf(board[r][c]) == color) present[numberOf(board[r][c])] = 1;
 }
 
 inline std::vector<int> allowedNumbers(const int8_t board[N][N], int color, int dice)
@@ -168,8 +170,7 @@ inline bool numberAllowed(const int8_t board[N][N], int color, int dice, int num
     return false;
 }
 
-inline bool isLegalMove(const int8_t board[N][N], int color, int dice,
-                        int x0, int y0, int x1, int y1)
+inline bool isLegalMove(const int8_t board[N][N], int color, int dice, int x0, int y0, int x1, int y1)
 {
     if (!inBoard(x0, y0) || !inBoard(x1, y1)) return false;
     int piece = board[x0][y0];
@@ -179,17 +180,12 @@ inline bool isLegalMove(const int8_t board[N][N], int color, int dice,
     int rowStep = x1 - x0;
     int colStep = y1 - y0;
     if (color == RED) {
-        return (rowStep == 0 && colStep == 1) ||
-               (rowStep == 1 && colStep == 0) ||
-               (rowStep == 1 && colStep == 1);
+        return (rowStep == 0 && colStep == 1) || (rowStep == 1 && colStep == 0) || (rowStep == 1 && colStep == 1);
     }
-    return (rowStep == 0 && colStep == -1) ||
-           (rowStep == -1 && colStep == 0) ||
-           (rowStep == -1 && colStep == -1);
+    return (rowStep == 0 && colStep == -1) || (rowStep == -1 && colStep == 0) || (rowStep == -1 && colStep == -1);
 }
 
-inline bool applyMove(int8_t board[N][N], int color, int dice,
-                      int x0, int y0, int x1, int y1)
+inline bool applyMove(int8_t board[N][N], int color, int dice, int x0, int y0, int x1, int y1)
 {
     if (!isLegalMove(board, color, dice, x0, y0, x1, y1)) return false;
     int piece = board[x0][y0];
@@ -203,8 +199,7 @@ inline int countPieces(const int8_t board[N][N], int color)
     int count = 0;
     for (int r = 0; r < N; ++r)
         for (int c = 0; c < N; ++c)
-            if (board[r][c] != EMPTY && colorOf(board[r][c]) == color)
-                ++count;
+            if (board[r][c] != EMPTY && colorOf(board[r][c]) == color) ++count;
     return count;
 }
 
@@ -215,14 +210,17 @@ inline bool hasWon(const int8_t board[N][N], int color)
     return countPieces(board, color == RED ? BLUE : RED) == 0;
 }
 
-inline std::vector<Move> legalMoves(const int8_t board[N][N], int color, int dice,
-                                    int number = 0)
+inline std::vector<Move> legalMoves(const int8_t board[N][N], int color, int dice, int number = 0)
 {
     std::vector<Move> result;
     std::vector<int> allowed = allowedNumbers(board, color, dice);
     if (number > 0) {
         bool ok = false;
-        for (int n : allowed) if (n == number) { ok = true; break; }
+        for (int n : allowed)
+            if (n == number) {
+                ok = true;
+                break;
+            }
         if (!ok) return result;
         allowed.assign(1, number);
     }
@@ -235,8 +233,7 @@ inline std::vector<Move> legalMoves(const int8_t board[N][N], int color, int dic
         for (int d = 0; d < 3; ++d) {
             int nr = r + rowSteps[d];
             int nc = c + colSteps[d];
-            if (inBoard(nr, nc))
-                result.push_back(Move{ r, c, nr, nc });
+            if (inBoard(nr, nc)) result.push_back(Move{ r, c, nr, nc });
         }
     }
     return result;

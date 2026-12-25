@@ -28,10 +28,8 @@ using namespace rules;
 
 int8_t board[N][N];
 
-/* 学习一下对非法输入的边界处理 */
-
 // 将输入 value 的两种可能格式：json obj & string 解析至 object 并返回解析是否成功
-bool parseObject(const Json::Value& value, Json::Reader& reader, Json::Value& object)
+bool parseObject(const Json::Value &value, Json::Reader &reader, Json::Value &object)
 {
     // 输入为 json obj 时直接读入
     if (value.isObject()) {
@@ -39,28 +37,23 @@ bool parseObject(const Json::Value& value, Json::Reader& reader, Json::Value& ob
         return true;
     }
     // 输入为 string 时尝试解析并返回是否成功
-    if (value.isString() && reader.parse(value.asString(), object))
-        return object.isObject();
+    if (value.isString() && reader.parse(value.asString(), object)) return object.isObject();
     return false;
 }
 
 // 将 frame[playerKey]["response"/"content"] 解析至 response 并返回解析是否成功
-bool readResponse(const Json::Value& frame, const string& playerKey,
-    Json::Reader& reader, Json::Value& response)
+bool readResponse(const Json::Value &frame, const string &playerKey, Json::Reader &reader, Json::Value &response)
 {
     if (!frame.isObject() || !frame[playerKey].isObject()) return false;
-    const Json::Value& player = frame[playerKey];
+    const Json::Value &player = frame[playerKey];
     // frame[playerKey] 内容的键可以为 "response" 或 "content"
-    if (player.isMember("response"))
-        return parseObject(player["response"], reader, response);
-    if (player.isMember("content"))
-        return parseObject(player["content"], reader, response);
+    if (player.isMember("response")) return parseObject(player["response"], reader, response);
+    if (player.isMember("content")) return parseObject(player["content"], reader, response);
     return false;
 }
 
 // 将 frame[playerKey]["response"/"content"]["code"/"layout"] 解码为 permutation
-bool readLayout(const Json::Value& frame, const string& playerKey,
-    Json::Reader& reader, int permutation[6])
+bool readLayout(const Json::Value &frame, const string &playerKey, Json::Reader &reader, int permutation[6])
 {
     Json::Value response;
     if (!readResponse(frame, playerKey, reader, response)) return false;
@@ -70,7 +63,7 @@ bool readLayout(const Json::Value& frame, const string& playerKey,
         return rules::decodeLayout(response["code"].asInt(), permutation);
 
     // 解码as布局
-    const Json::Value& layout = response["layout"];
+    const Json::Value &layout = response["layout"];
     // 必须为长为6的数组
     if (!layout.isArray() || layout.size() != 6) return false;
     bool used[7] = { false, false, false, false, false, false, false };
@@ -99,27 +92,26 @@ int rollDice()
 }
 
 // 从 judgeFrame 中读取骰子点数并返回（若不合法则返回0）
-int readDice(const Json::Value& judgeFrame, const string& playerKey)
+int readDice(const Json::Value &judgeFrame, const string &playerKey)
 {
     // 为什么这里直接假定 judgeFrame 的结构了？
-    const Json::Value& dice = judgeFrame["output"]["content"][playerKey]["dice"];
+    const Json::Value &dice = judgeFrame["output"]["content"][playerKey]["dice"];
     if (!dice.isInt()) return 0;
     int value = dice.asInt();
     return value >= 1 && value <= 6 ? value : 0;
 }
 
 // 把当前 board 局面写入 json value 对象 request
-void writeBoard(Json::Value& request)
+void writeBoard(Json::Value &request)
 {
     for (int row = 0; row < N; ++row)
-        for (int col = 0; col < N; ++col)
-            request["board"][row][col] = (int)board[row][col];
+        for (int col = 0; col < N; ++col) request["board"][row][col] = (int)board[row][col];
 }
 
 // 改变 content[playerKey] 使之变为对 color 的布局请求
-void writeLayoutRequest(Json::Value& content, const string& playerKey, int color)
+void writeLayoutRequest(Json::Value &content, const string &playerKey, int color)
 {
-    Json::Value& request = content[playerKey];
+    Json::Value &request = content[playerKey];
     request["phase"] = "layout";
     request["color"] = color;
     const int (*region)[2] = color == RED ? RED_REGION : BLUE_REGION;
@@ -130,12 +122,11 @@ void writeLayoutRequest(Json::Value& content, const string& playerKey, int color
 }
 
 // 改变 content[playerKey] 使之变为对 color 的走子请求
-void writeMoveRequest(Json::Value& content, int color, int dice,
-    int redCode, int blueCode,
-    int lastX0, int lastY0, int lastX1, int lastY1)
+void writeMoveRequest(Json::Value &content, int color, int dice, int redCode, int blueCode, int lastX0, int lastY0,
+                      int lastX1, int lastY1)
 {
     string playerKey = color == RED ? "0" : "1";
-    Json::Value& request = content[playerKey];
+    Json::Value &request = content[playerKey];
     request["phase"] = "move";
     request["color"] = color;
     request["dice"] = dice;
@@ -150,8 +141,7 @@ void writeMoveRequest(Json::Value& content, int color, int dice,
 }
 
 // 将初始布局与可行域写入 json value 对象 display
-void writeInitialDisplay(Json::Value& display,
-    const int redLayout[6], const int blueLayout[6])
+void writeInitialDisplay(Json::Value &display, const int redLayout[6], const int blueLayout[6])
 {
     display["action"] = "INIT";
     for (int index = 0; index < 6; ++index) {
@@ -165,7 +155,7 @@ void writeInitialDisplay(Json::Value& display,
 }
 
 // 将游戏非正常结束原因与胜方写入 json value 对象 output
-void finishInvalid(Json::Value& output, int loser, const string& error)
+void finishInvalid(Json::Value &output, int loser, const string &error)
 {
     int winner = loser == RED ? BLUE : RED;
     output["command"] = "finish";
@@ -175,7 +165,7 @@ void finishInvalid(Json::Value& output, int loser, const string& error)
     output["content"][winner == RED ? "0" : "1"] = 2;
 }
 
-Json::Value judgeProcess(const Json::Value& input)
+Json::Value judgeProcess(const Json::Value &input)
 {
     // 解析输入对象并判断是否成功及日志是否为数组
     Json::Reader reader;
@@ -185,7 +175,7 @@ Json::Value judgeProcess(const Json::Value& input)
         output["error"] = "invalid input";
         return output;
     }
-    const Json::Value& logs = input["log"];
+    const Json::Value &logs = input["log"];
 
     // 初始化棋盘
     memset(board, 0, sizeof(board));
@@ -204,18 +194,8 @@ Json::Value judgeProcess(const Json::Value& input)
     bool redValid = logs.size() > 1 && readLayout(logs[1], "0", reader, redLayout);
     bool blueValid = logs.size() > 1 && readLayout(logs[1], "1", reader, blueLayout);
     if (!redValid || !blueValid) {
-        // 双方非法时平局
-        if (!redValid && !blueValid) {
-            output["command"] = "finish";
-            output["display"]["err"] = "INVALIDLAYOUT";
-            output["display"]["winner"] = 2;
-            output["content"]["0"] = 0;
-            output["content"]["1"] = 0;
-        }
-        // 一方非法时对方获胜
-        else {
-            finishInvalid(output, redValid ? BLUE : RED, "INVALIDLAYOUT");
-        }
+        // 布局非法判负（双方均非法时判红方负）
+        finishInvalid(output, redValid ? BLUE : RED, "INVALIDLAYOUT");
         return output;
     }
 
@@ -230,8 +210,7 @@ Json::Value judgeProcess(const Json::Value& input)
         output["command"] = "request";
         writeInitialDisplay(output["display"], redLayout, blueLayout);
         writeBoard(output["display"]);
-        writeMoveRequest(output["content"], RED, rollDice(), redCode, blueCode,
-            -1, -1, -1, -1);
+        writeMoveRequest(output["content"], RED, rollDice(), redCode, blueCode, -1, -1, -1, -1);
         return output;
     }
 
@@ -245,15 +224,15 @@ Json::Value judgeProcess(const Json::Value& input)
 
         Json::Value response;
         bool parsed = dice != 0 && readResponse(logs[logIndex], playerKey, reader, response) &&
-            response["x0"].isInt() && response["y0"].isInt() &&
-            response["x1"].isInt() && response["y1"].isInt();
+                      response["x0"].isInt() && response["y0"].isInt() && response["x1"].isInt() &&
+                      response["y1"].isInt();
         // 若输入非法，为最后一步则输出错误并返回，不为最后一步则返回错误帧
         if (!parsed) {
             if (latest) {
                 string verdict = logs[logIndex][playerKey]["verdict"].asString();
                 finishInvalid(output, color,
-                    verdict.empty() || verdict == "OK"
-                    ? "INVALID_INPUT" : "INVALID_INPUT_VERDICT_" + verdict);
+                              verdict.empty() || verdict == "OK" ? "INVALID_INPUT"
+                                                                 : "INVALID_INPUT_VERDICT_" + verdict);
                 return output;
             }
             output["command"] = "error";
@@ -301,8 +280,7 @@ Json::Value judgeProcess(const Json::Value& input)
         else {
             int nextColor = color == RED ? BLUE : RED;
             output["command"] = "request";
-            writeMoveRequest(output["content"], nextColor, rollDice(), redCode, blueCode,
-                x0, y0, x1, y1);
+            writeMoveRequest(output["content"], nextColor, rollDice(), redCode, blueCode, x0, y0, x1, y1);
         }
 
         // 已经完成所有可能情况的处理，返回

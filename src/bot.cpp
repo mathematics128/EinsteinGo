@@ -17,11 +17,13 @@ using namespace rules;
 // 首回合响应双方同时布局请求；走子回合直接读取裁判附带的完整棋盘、颜色和骰子。
 // Bot 无需猜测玩家身份，也无需自行重放历史。
 
-struct State {
+struct State
+{
     int8_t board[N][N];
 };
 
-struct ScoredMove {
+struct ScoredMove
+{
     int x0;
     int y0;
     int x1;
@@ -29,19 +31,12 @@ struct ScoredMove {
     double score;
 };
 
-// 从 json value 对象 request 中读取棋盘局面并返回是否读取成功（改变board）
-bool readBoard(const Json::Value& request, State& state)
+// 从 json value 对象 request 中读取棋盘局面
+void readBoard(const Json::Value &request, State &state)
 {
-    const Json::Value& source = request["board"];
-    if (!source.isArray() || source.size() != N) return false;
-    for (int row = 0; row < N; ++row) {
-        if (!source[row].isArray() || source[row].size() != N) return false;
-        for (int col = 0; col < N; ++col) {
-            if (!source[row][col].isInt()) return false;
-            state.board[row][col] = (int8_t)source[row][col].asInt();
-        }
-    }
-    return true;
+    const Json::Value &source = request["board"];
+    for (int row = 0; row < N; ++row)
+        for (int col = 0; col < N; ++col) state.board[row][col] = (int8_t)source[row][col].asInt();
 }
 
 // 返回 color 方每个子可走的机会数作为 array
@@ -52,8 +47,7 @@ array<int, 7> chancesToGo(int color, const int8_t foundPiece[2][7])
     for (int dice = 1; dice <= 6; ++dice) {
         int out[2];
         int count = rules::selectAllowedNumbers(foundPiece[color], dice, out);
-        for (int i = 0; i < count; ++i)
-            ++result[out[i]];
+        for (int i = 0; i < count; ++i) ++result[out[i]];
     }
 
     return result;
@@ -83,7 +77,7 @@ array<double, 7> distanceScore(int color, const int8_t foundPiece[2][7], array<i
     // array<int, 7> chances = chancesToGo(color, foundPiece);
     int row, col;
     static constexpr double D2SCORE[5] = { 100, 1, 0.4, 0.14, 0.08 };
-    
+
     for (int number = 1; number <= 6; ++number) {
         if (!foundPiece[color][number]) continue;
         row = (foundPiece[color][number] - 1) / N;
@@ -96,7 +90,8 @@ array<double, 7> distanceScore(int color, const int8_t foundPiece[2][7], array<i
 }
 
 // 计算局面在 color 方的 oppo 方视角中的评分
-double totalScore(int color, const int8_t positions[2][7], const int8_t count[2], const array<double, 4>& weights, bool oppo)
+double totalScore(int color, const int8_t positions[2][7], const int8_t count[2], const array<double, 4> &weights,
+                  bool oppo)
 {
     int opponent = color == RED ? BLUE : RED;
     if (oppo) {
@@ -142,8 +137,7 @@ double totalScore(int color, const int8_t positions[2][7], const int8_t count[2]
 }
 
 // 在搜索局面中按编号与方向走子并返回是否成功
-bool applySearchMove(State& state, int color, int dice, int number, int direction,
-    const int8_t positions[2][7])
+bool applySearchMove(State &state, int color, int dice, int number, int direction, const int8_t positions[2][7])
 {
     int rowSteps[3], colSteps[3];
     rules::directions(color, rowSteps, colSteps);
@@ -156,7 +150,7 @@ bool applySearchMove(State& state, int color, int dice, int number, int directio
 }
 
 // 递归 expectimax 搜索并返回最佳策略
-ScoredMove searchExpectimax(const State& state, int color, int diceGiven, int depth, bool oppo)
+ScoredMove searchExpectimax(const State &state, int color, int depth, bool oppo)
 {
     int opposite = color == RED ? BLUE : RED;
     int targetCoord = color == RED ? (N - 1) : 0;
@@ -174,40 +168,10 @@ ScoredMove searchExpectimax(const State& state, int color, int diceGiven, int de
     if (colorOf(state.board[targetCoord][targetCoord]) == color || count[opposite] == 0)
         return ScoredMove{ -1, -1, -1, -1, (oppo ? -MATE : MATE) };
     if (colorOf(state.board[targetCoordOppo][targetCoordOppo]) == opposite || count[color] == 0)
-        return ScoredMove{ -1, -1, -1, -1, (oppo ? MATE : -MATE)};
+        return ScoredMove{ -1, -1, -1, -1, (oppo ? MATE : -MATE) };
 
-    array<double, 4> weights = {10., 8., 2.5, 1.25};
-    if (depth == 0)
-        return ScoredMove{ -1, -1, -1, -1, totalScore(color, positions, count, weights, oppo) };
-
-    if (diceGiven) {
-        double bestScore = -1.e9;
-        int bestNumber = 0, bestDirection = 0;
-        array<int, 2> numbersAllowed = {};
-        int allowedCount = rules::selectAllowedNumbers(positions[color], diceGiven, numbersAllowed.data());
-        for (int i = 0; i < allowedCount; ++i) {
-            int number = numbersAllowed[i];
-            for (int direction = 0; direction < 3; ++direction) {
-                State child = state;
-                if (applySearchMove(child, color, diceGiven, number, direction, positions)) {
-                    ScoredMove moveNext = searchExpectimax(child, opposite, 0, depth - 1, !oppo);
-                    if (bestScore < moveNext.score) {
-                        bestScore = moveNext.score;
-                        bestNumber = number;
-                        bestDirection = direction;
-                    }
-                }
-            }
-        }
-        int rowSteps[3], colSteps[3];
-        rules::directions(color, rowSteps, colSteps);
-
-        int row = (positions[color][bestNumber] - 1) / N;
-        int col = (positions[color][bestNumber] - 1) % N;
-        int rowNext = row + rowSteps[bestDirection];
-        int colNext = col + colSteps[bestDirection];
-        return ScoredMove{ row, col, rowNext, colNext, bestScore};
-    }
+    array<double, 4> weights = { 10., 8., 2.5, 1.25 };
+    if (depth == 0) return ScoredMove{ -1, -1, -1, -1, totalScore(color, positions, count, weights, oppo) };
 
     double expectation = 0;
     for (int dice = 1; dice <= 6; ++dice) {
@@ -219,7 +183,7 @@ ScoredMove searchExpectimax(const State& state, int color, int diceGiven, int de
             for (int direction = 0; direction < 3; ++direction) {
                 State child = state;
                 if (applySearchMove(child, color, dice, number, direction, positions)) {
-                    ScoredMove moveNext = searchExpectimax(child, opposite, 0, depth - 1, !oppo);
+                    ScoredMove moveNext = searchExpectimax(child, opposite, depth - 1, !oppo);
                     if (!oppo && bestScore < moveNext.score) {
                         bestScore = moveNext.score;
                     }
@@ -235,26 +199,12 @@ ScoredMove searchExpectimax(const State& state, int color, int diceGiven, int de
     return ScoredMove{ -1, -1, -1, -1, expectation };
 }
 
-Json::Value botError(const string& message)
+Json::Value botProcess(const Json::Value &input)
 {
-    Json::Value out(Json::objectValue);
-    out["error"] = message;
-    return out;
-}
+    const Json::Value &request = input["request"];
+    const Json::Value &options = input["options"];
 
-Json::Value botProcess(const Json::Value& input)
-{
-    if (!input.isObject() || !input["request"].isObject())
-        return botError("bad request");
-    const Json::Value& request = input["request"];
-    const Json::Value& options = input["options"];
-
-    string level = "hard";
-    if (options.isObject() && options["level"].isString()) {
-        string candidate = options["level"].asString();
-        if (candidate == "easy" || candidate == "medium" || candidate == "hard")
-            level = candidate;
-    }
+    string level = options["level"].asString();
     int depth = level == "easy" ? 1 : (level == "medium" ? 3 : 5);
 
     random_device rd;
@@ -262,24 +212,18 @@ Json::Value botProcess(const Json::Value& input)
     seed ^= (unsigned)chrono::steady_clock::now().time_since_epoch().count();
     mt19937 rng(seed);
 
-    if (!request["phase"].isString() || !request["color"].isInt())
-        return botError("bad request");
     string phase = request["phase"].asString();
     int color = request["color"].asInt();
 
     // 布局请求
     if (phase == "layout") {
-        if (color != RED && color != BLUE)
-            return botError("bad layout request");
-        string layoutMode = "fixed";
-        if (options.isObject() && options["layout"].isString())
-            layoutMode = options["layout"].asString();
         int code;
-        if (layoutMode == "random") {
+        if (options["layout"].asString() == "random") {
             int permutation[6] = { 1, 2, 3, 4, 5, 6 };
             shuffle(permutation, permutation + 6, rng);
             code = rules::encodeLayout(permutation);
-        } else {
+        }
+        else {
             code = color == RED ? 153 : 566;
         }
         Json::Value output(Json::objectValue);
@@ -287,13 +231,9 @@ Json::Value botProcess(const Json::Value& input)
         return output;
     }
 
-    if (phase != "move")
-        return botError("bad request");
-
-    int dice = request["dice"].isInt() ? request["dice"].asInt() : 0;
+    int dice = request["dice"].asInt();
     State state;
-    if ((color != RED && color != BLUE) || dice < 1 || dice > 6 || !readBoard(request, state))
-        return botError("bad board");
+    readBoard(request, state);
 
     int opposite = color == RED ? BLUE : RED;
     int rowSteps[3], colSteps[3];
@@ -304,21 +244,19 @@ Json::Value botProcess(const Json::Value& input)
     vector<int> rootNumbers = rules::allowedNumbers(state.board, color, dice);
     for (int number : rootNumbers) {
         int row = -1, col = -1;
-        if (!rules::findPiece(state.board, color, number, row, col)) continue;
+        rules::findPiece(state.board, color, number, row, col);
         for (int direction = 0; direction < 3; ++direction) {
             int rowNext = row + rowSteps[direction];
             int colNext = col + colSteps[direction];
             State child = state;
             if (!rules::applyMove(child.board, color, dice, row, col, rowNext, colNext)) continue;
-            ScoredMove next = searchExpectimax(child, opposite, 0, depth - 1, true);
+            ScoredMove next = searchExpectimax(child, opposite, depth - 1, true);
             rootMoves.push_back(ScoredMove{ row, col, rowNext, colNext, next.score });
         }
     }
-    if (rootMoves.empty())
-        return botError("no legal move");
 
     double bestScore = rootMoves[0].score;
-    for (const ScoredMove& m : rootMoves)
+    for (const ScoredMove &m : rootMoves)
         if (m.score > bestScore) bestScore = m.score;
 
     double randomChance = 0.0;
@@ -341,17 +279,6 @@ Json::Value botProcess(const Json::Value& input)
         pickedIndex = bestIndices[pick(rng)];
     }
     ScoredMove chosen = rootMoves[pickedIndex];
-
-    // 自检：若搜索返回的坐标不合法，则从合法着法中兜底
-    if (!rules::isLegalMove(state.board, color, dice, chosen.x0, chosen.y0, chosen.x1, chosen.y1)) {
-        vector<rules::Move> legal = rules::legalMoves(state.board, color, dice);
-        if (legal.empty())
-            return botError("no legal move");
-        chosen.x0 = legal[0].x0;
-        chosen.y0 = legal[0].y0;
-        chosen.x1 = legal[0].x1;
-        chosen.y1 = legal[0].y1;
-    }
 
     Json::Value output(Json::objectValue);
     output["response"]["x0"] = chosen.x0;
