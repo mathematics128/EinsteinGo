@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "embedded.h"     // 内部会包含 jsoncpp/json.h（声明部分；实现由 thirdparty/jsoncpp.cpp 编译）
-#include "rules.h"        // bot.cpp 会用到 rules::encodeLayout / rules::isLegalMove
+#include "rules.h"        // judge.cpp 与 bot.cpp 共用的规则实现
 
 // ===== 2. 用命名空间隔离两个原文件，再 include =====
 namespace judge_impl {

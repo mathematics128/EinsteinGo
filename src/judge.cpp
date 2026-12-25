@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <ctime>
 #include <chrono>
+#include "rules.h"
 #include "../thirdparty/jsoncpp/json.h"
 using namespace std;
 
@@ -23,99 +24,11 @@ using namespace std;
 // 走子 response：{"x0":起点行,"y0":起点列,"x1":终点行,"y1":终点列}。
 // 每一步使用的骰子保存在前一条裁判 request 中，重放时直接读取，不使用 initdata。
 
-const int N = 5;
-const int RED = 0;
-const int BLUE = 1;
-const int EMPTY = 0;
+using namespace rules;
 
-const int RED_REGION[6][2] = {
-    { 0,0 },{ 0,1 },{ 0,2 },{ 1,0 },{ 1,1 },{ 2,0 }
-};
-const int BLUE_REGION[6][2] = {
-    { 4,4 },{ 4,3 },{ 4,2 },{ 3,4 },{ 3,3 },{ 2,4 }
-};
-
-int board[N][N];
-
-bool inBoard(int row, int col)
-{
-    return row >= 0 && row < N && col >= 0 && col < N;
-}
-
-int colorOf(int piece)
-{
-    if (piece > 0) return RED;
-    if (piece < 0) return BLUE;
-    return -1;
-}
-
-int numberOf(int piece)
-{
-    return piece >= 0 ? piece : -piece;
-}
+int8_t board[N][N];
 
 /* 学习一下对非法输入的边界处理 */
-
-// 返回是否是合法字典序并将合法字典序解码至 permutation
-bool decodeLayout(int code, int permutation[6])
-{
-    // 排除非法输入
-    if (code < 0 || code >= 720) return false;
-    const int factorial[6] = { 120, 24, 6, 2, 1, 1 };
-    int available[6] = { 1, 2, 3, 4, 5, 6 };
-    int count = 6;
-
-    for (int index = 0; index < 6; ++index) {
-        // 整除基数得到最高位的数字
-        int selected = code / factorial[index];
-        // 拿掉最高位的数字
-        code %= factorial[index];
-        // 排除非法输入
-        if (selected < 0 || selected >= count) return false;
-        // 填入位次对应的可行数
-        permutation[index] = available[selected];
-        // 删除已选择的元素
-        for (int move = selected; move + 1 < count; ++move)
-            available[move] = available[move + 1];
-        --count;
-    }
-    return true;
-}
-
-// 将给定排列排列编码为字典序
-int encodeLayout(const int permutation[6])
-{
-    // selected 为 perm[idx] 在剩余数字里的位次
-    // 字典序算法为按位次编码：若顺序则结果为0，倒序结果最大
-    const int factorial[6] = { 120, 24, 6, 2, 1, 1 };
-    int available[6] = { 1, 2, 3, 4, 5, 6 };
-    int count = 6;
-    int code = 0;
-
-    for (int index = 0; index < 6; ++index) {
-        int selected = 0;
-        // 逐个比对，直到找到可行的位置
-        while (selected < count && available[selected] != permutation[index]) ++selected;
-        // 排除非法输入
-        if (selected == count) return -1;
-        // 位次乘以基数
-        code += selected * factorial[index];
-        // 删除已选择的元素
-        for (int move = selected; move + 1 < count; ++move)
-            available[move] = available[move + 1];
-        --count;
-    }
-    return code;
-}
-
-// 根据 permutation 与 color 将布局置于 board
-void placeLayout(int color, const int permutation[6])
-{
-    const int (*region)[2] = color == RED ? RED_REGION : BLUE_REGION;
-    int sign = color == RED ? 1 : -1;
-    for (int index = 0; index < 6; ++index)
-        board[region[index][0]][region[index][1]] = sign * permutation[index];
-}
 
 // 将输入 value 的两种可能格式：json obj & string 解析至 object 并返回解析是否成功
 bool parseObject(const Json::Value& value, Json::Reader& reader, Json::Value& object)
@@ -154,7 +67,7 @@ bool readLayout(const Json::Value& frame, const string& playerKey,
 
     // 解码as字典序
     if (response["code"].isInt() || response["code"].isUInt())
-        return decodeLayout(response["code"].asInt(), permutation);
+        return rules::decodeLayout(response["code"].asInt(), permutation);
 
     // 解码as布局
     const Json::Value& layout = response["layout"];
@@ -171,111 +84,6 @@ bool readLayout(const Json::Value& frame, const string& playerKey,
         permutation[index] = number;
     }
     return true;
-}
-
-// 遍历找到 color 方 number 字的坐标并读入 row,col ，并返回是否成功找到
-bool findPiece(int color, int number, int& row, int& col)
-{
-    for (int currentRow = 0; currentRow < N; ++currentRow)
-        for (int currentCol = 0; currentCol < N; ++currentCol) {
-            int piece = board[currentRow][currentCol];
-            if (piece != EMPTY && colorOf(piece) == color && numberOf(piece) == number) {
-                row = currentRow;
-                col = currentCol;
-                return true;
-            }
-        }
-    return false;
-}
-
-// 返回摇到 dice 时 color 可走的所有子作为 vector
-vector<int> allowedNumbers(int color, int dice)
-{
-    vector<int> result;
-    int row, col;
-    // 存在该子则只能走该子
-    if (findPiece(color, dice, row, col)) {
-        result.push_back(dice);
-        return result;
-    }
-
-    // 不存在则向下找
-    for (int number = dice - 1; number >= 1; --number)
-        if (findPiece(color, number, row, col)) {
-            result.push_back(number);
-            break;
-        }
-    // 向上找
-    for (int number = dice + 1; number <= 6; ++number)
-        if (findPiece(color, number, row, col)) {
-            result.push_back(number);
-            break;
-        }
-    return result;
-}
-
-// 返回 number 子是否可走
-bool numberAllowed(int color, int dice, int number)
-{
-    vector<int> allowed = allowedNumbers(color, dice);
-    for (size_t index = 0; index < allowed.size(); ++index)
-        if (allowed[index] == number) return true;
-    return false;
-}
-
-// 判断并返回是否合法着法并在合法时走子（改变 board 布局）
-bool applyMove(int color, int dice, int x0, int y0, int x1, int y1)
-{
-    // 在棋盘内
-    if (!inBoard(x0, y0) || !inBoard(x1, y1)) return false;
-    int piece = board[x0][y0];
-    // 是己方子
-    if (piece == EMPTY || colorOf(piece) != color) return false;
-    // 根据骰子结果允许走
-    if (!numberAllowed(color, dice, numberOf(piece))) return false;
-
-    int rowStep = x1 - x0;
-    int colStep = y1 - y0;
-    bool validDirection;
-    // 红方可向右下走
-    if (color == RED)
-        validDirection = (rowStep == 0 && colStep == 1) ||
-        (rowStep == 1 && colStep == 0) ||
-        (rowStep == 1 && colStep == 1);
-    // 蓝方可向左上走
-    else
-        validDirection = (rowStep == 0 && colStep == -1) ||
-        (rowStep == -1 && colStep == 0) ||
-        (rowStep == -1 && colStep == -1);
-    if (!validDirection) return false;
-
-    // 原位变成空
-    board[x0][y0] = EMPTY;
-    // 目标位无条件被替换
-    board[x1][y1] = piece; // 目标上的敌方或己方棋子均被吃掉。
-    return true;
-}
-
-// 返回 color 方剩余子数
-int countPieces(int color)
-{
-    int count = 0;
-    for (int row = 0; row < N; ++row)
-        for (int col = 0; col < N; ++col)
-            if (board[row][col] != EMPTY && colorOf(board[row][col]) == color)
-                ++count;
-    return count;
-}
-
-// 返回 color 方是否获胜
-bool hasWon(int color)
-{
-    // 红方走到右下
-    if (color == RED && board[N - 1][N - 1] > 0) return true;
-    // 蓝方走到左上
-    if (color == BLUE && board[0][0] < 0) return true;
-    // 对方无子力
-    return countPieces(color == RED ? BLUE : RED) == 0;
 }
 
 // 丢骰子（手搓的伪随机数生成器）
@@ -305,7 +113,7 @@ void writeBoard(Json::Value& request)
 {
     for (int row = 0; row < N; ++row)
         for (int col = 0; col < N; ++col)
-            request["board"][row][col] = board[row][col];
+            request["board"][row][col] = (int)board[row][col];
 }
 
 // 改变 content[playerKey] 使之变为对 color 的布局请求
@@ -412,10 +220,10 @@ Json::Value judgeProcess(const Json::Value& input)
     }
 
     // 双方合法时做布局
-    placeLayout(RED, redLayout);
-    placeLayout(BLUE, blueLayout);
-    int redCode = encodeLayout(redLayout);
-    int blueCode = encodeLayout(blueLayout);
+    rules::placeLayout(board, RED, redLayout);
+    rules::placeLayout(board, BLUE, blueLayout);
+    int redCode = rules::encodeLayout(redLayout);
+    int blueCode = rules::encodeLayout(blueLayout);
 
     // 双方完成初始布局时向 RED 发送走子请求
     if (logs.size() == 2) {
@@ -458,7 +266,7 @@ Json::Value judgeProcess(const Json::Value& input)
         int x1 = response["x1"].asInt();
         int y1 = response["y1"].asInt();
         // 尝试走子，失败时输出错误并返回
-        if (!applyMove(color, dice, x0, y0, x1, y1)) {
+        if (!rules::applyMove(board, color, dice, x0, y0, x1, y1)) {
             if (latest) {
                 finishInvalid(output, color, "INVALIDMOVE");
                 return output;
@@ -482,7 +290,7 @@ Json::Value judgeProcess(const Json::Value& input)
         writeBoard(output["display"]);
 
         // 若走完这一步获胜则发出结束命令
-        if (hasWon(color)) {
+        if (rules::hasWon(board, color)) {
             int loser = color == RED ? BLUE : RED;
             output["command"] = "finish";
             output["display"]["winner"] = color;

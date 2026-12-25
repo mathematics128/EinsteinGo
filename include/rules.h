@@ -3,7 +3,8 @@
 #include <cstdint>
 #include <vector>
 
-// 主程序与界面使用的纯规则工具；语义与 judge.cpp 保持一致，裁判仍是最终权威。
+// 全项目共用的纯规则实现：布局编解码、可走棋子、走子合法性、吃子与胜负判定。
+// 裁判、机器人、引擎与界面都基于这里的规则函数工作。
 namespace rules {
 
 inline constexpr int N = 5;
@@ -115,32 +116,55 @@ inline bool findPiece(const int8_t board[N][N], int color, int number, int& row,
     return false;
 }
 
-inline std::vector<int> allowedNumbers(const int8_t board[N][N], int color, int dice)
+// 规则核心：present[1..6] 非零表示己方对应编号的棋子仍在棋盘上。
+// 选出骰子 dice 时可走的编号：有对应子只能走它，否则取最近的小号和大号。
+// 返回可走编号个数（0~2），编号写入 out。
+inline int selectAllowedNumbers(const int8_t present[7], int dice, int out[2])
 {
-    std::vector<int> result;
-    int row = -1, col = -1;
-    if (findPiece(board, color, dice, row, col)) {
-        result.push_back(dice);
-        return result;
+    int count = 0;
+    if (dice >= 1 && dice <= 6 && present[dice]) {
+        out[count++] = dice;
+        return count;
     }
     for (int number = dice - 1; number >= 1; --number)
-        if (findPiece(board, color, number, row, col)) {
-            result.push_back(number);
+        if (present[number]) {
+            out[count++] = number;
             break;
         }
     for (int number = dice + 1; number <= 6; ++number)
-        if (findPiece(board, color, number, row, col)) {
-            result.push_back(number);
+        if (present[number]) {
+            out[count++] = number;
             break;
         }
-    return result;
+    return count;
+}
+
+// 扫描棋盘，标记 color 方仍在场的棋子编号
+inline void piecePresence(const int8_t board[N][N], int color, int8_t present[7])
+{
+    for (int r = 0; r < N; ++r)
+        for (int c = 0; c < N; ++c)
+            if (board[r][c] != EMPTY && colorOf(board[r][c]) == color)
+                present[numberOf(board[r][c])] = 1;
+}
+
+inline std::vector<int> allowedNumbers(const int8_t board[N][N], int color, int dice)
+{
+    int8_t present[7] = {};
+    piecePresence(board, color, present);
+    int out[2];
+    int count = selectAllowedNumbers(present, dice, out);
+    return std::vector<int>(out, out + count);
 }
 
 inline bool numberAllowed(const int8_t board[N][N], int color, int dice, int number)
 {
-    std::vector<int> allowed = allowedNumbers(board, color, dice);
-    for (int n : allowed)
-        if (n == number) return true;
+    int8_t present[7] = {};
+    piecePresence(board, color, present);
+    int out[2];
+    int count = selectAllowedNumbers(present, dice, out);
+    for (int i = 0; i < count; ++i)
+        if (out[i] == number) return true;
     return false;
 }
 

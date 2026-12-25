@@ -18,8 +18,6 @@ struct GameConfig {
     bool pve = false;                 // false: 玩家对战；true: 人机对战
     PlayerConfig players[2];          // 0 红、1 蓝
     bool botRandomLayout = false;
-    long long botSeed = -1;           // >= 0 时用于测试复现
-    int maxMoves = -1;                // >= 0 时限制自动走子步数（--simulate 用）
 };
 
 enum class Phase { Idle, Layout, Moving, Finished };
@@ -46,11 +44,10 @@ public:
     GameEngine();
 
     bool startNewGame(const GameConfig& cfg, std::string& err);
-    // 同步推进流程，直到需要人类操作、对局结束，或到达 move 上限
+    // 同步推进流程，直到需要人类操作或对局结束
     bool advance(std::string& err);
 
-    bool submitHumanLayout(int color, const Json::Value& layoutResponse, std::string& err);
-    bool submitHumanLayoutCode(int color, int code, std::string& err);
+    bool submitHumanLayout(int color, int code, std::string& err);
     bool submitHumanMove(int color, const rules::Move& mv, std::string& err);
     bool undo(std::string& err);
 
@@ -77,9 +74,7 @@ public:
     Snapshot snapshot() const;
 
     const GameConfig& config() const { return cfg; }
-    const Json::Value& rawLog() const { return log; }
     int movesPlayed() const;
-    Phase currentPhase() const { return phase; }
 
 private:
     Json::Value log;                   // 唯一事实来源（Json::Value 数组）
@@ -90,7 +85,6 @@ private:
     int winner_ = -1;
     bool computerAbnormal_ = false;
     std::string finishErr_;
-    unsigned botCallCounter = 0;
 
     Json::Value callJudge(std::string& err) const;
     Json::Value callBot(int color, const Json::Value& request, std::string& err);

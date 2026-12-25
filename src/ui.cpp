@@ -3,7 +3,7 @@
 #endif
 
 #include "ui.h"
-#include "engine.h"
+#include "core.h"
 #include "rules.h"
 
 #include <graphics.h>
@@ -889,8 +889,6 @@ void App::exportCurrent()
 void App::startSetupGame()
 {
     GameConfig cfg;
-    cfg.botSeed = -1;
-    cfg.maxMoves = -1;
     cfg.pve = setupPve;
     cfg.players[0] = PlayerConfig{ PlayerType::Human, "hard" };
     cfg.players[1] = PlayerConfig{ PlayerType::Human, "hard" };
@@ -1299,7 +1297,7 @@ void App::onButton(const std::string& id)
         int color = snap.layoutColor;
         std::string err;
         bool ok = runWithThinking([&](std::string& e) {
-            return engine.submitHumanLayoutCode(color, code, e);
+            return engine.submitHumanLayout(color, code, e);
         }, err);
         if (!ok) {
             error(L"布局提交失败：" + widen(err));
@@ -1325,8 +1323,6 @@ void App::onButton(const std::string& id)
 
     if (id == "result_again") {
         GameConfig cfg = engine.config();
-        cfg.botSeed = -1;
-        cfg.maxMoves = -1;
         std::string err;
         if (!engine.startNewGame(cfg, err)) {
             error(L"无法开始新对局：" + widen(err));
@@ -1965,7 +1961,6 @@ void App::renderHelp()
                 L"普通：搜索深度 3，含少量随机选步。",
                 L"困难：搜索深度 5 的期望最大化搜索。",
                 L"存档目录 saves/、回放目录 replays/ 位于 EinsteinGo.exe 同目录。"
-                // L"命令行还支持 --selftest 与 --simulate。"
             }
         }
     };

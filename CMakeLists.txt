@@ -40,7 +40,7 @@ endif()
 add_executable(EinsteinGo
     src/main.cpp
     src/embedded.cpp
-    src/engine.cpp
+    src/core.cpp
     src/ui.cpp
     thirdparty/jsoncpp.cpp
 )
