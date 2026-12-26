@@ -708,7 +708,7 @@ struct App
     void update();
     void renderAll();
     void renderToScreen();
-    void renderHeader(bool showHelp = true);
+    void renderHeader(bool showButtons = true);
     void renderMenu();
     void renderSetup();
     void renderLayout();
@@ -1552,25 +1552,24 @@ void App::drawConfirmCard()
                         17, false, 30);
 }
 
-void App::renderHeader(bool showHelp)
+void App::renderHeader(bool showButtons)
 {
     setlinecolor(COL_GRID);
     setlinestyle(PS_SOLID, 1);
     line(24, 64, WIN_W - 24, 64);
     drawTextAt(32, 14, L"爱因斯坦棋 · EinStein würfelt nicht!", COL_TEXT, 26, true);
     int right = WIN_W - 24;
-    if (showHelp) {
+    if (showButtons) {
         addButton(right - 78, 14, 78, 36, L"帮助", "nav_help");
         right -= 78 + 8;
+        addButton(right - 88, 14, 88, 36, L"主菜单", "nav_menu");
     }
-    addButton(right - 88, 14, 88, 36, L"主菜单", "nav_menu");
 }
 
 void App::renderMenu()
 {
     drawTextCentered(512, 126, L"爱因斯坦棋", COL_TEXT, 56, true);
     drawTextCentered(512, 186, L"EinStein würfelt nicht!", COL_GOLD, 24, true);
-    drawTextCentered(512, 224, L"", COL_SUBTEXT, 16, false);
 
     drawDice(432, 252, 44, 3);
     drawDice(490, 252, 44, 5);
@@ -1584,13 +1583,11 @@ void App::renderMenu()
     const wchar_t *labels[5] = { L"开始新对局", L"继续游戏", L"对局回放", L"游戏帮助", L"退出游戏" };
     const char *ids[5] = { "menu_new", "menu_continue", "menu_replay", "menu_help", "menu_quit" };
     for (int i = 0; i < 5; ++i) addButton(bx, y + i * (bh + gap), bw, bh, labels[i], ids[i], true, i == 0);
-
-    drawTextCentered(512, 684, L"", COL_SUBTEXT, 14, false);
 }
 
 void App::renderSetup()
 {
-    renderHeader();
+    renderHeader(false);
     setfillcolor(COL_SHADOW);
     solidroundrect(227, 98, 807, 666, 18, 18);
     fillRoundRect(222, 92, 802, 660, 18, COL_PANEL, COL_GRID, 2);
@@ -1619,7 +1616,6 @@ void App::renderSetup()
                    COL_RED_DARK, 18, true);
         drawTextAt(380, 458, L"蓝方：" + std::wstring(setupHumanColor == 1 ? L"玩家（你）" : botLabel.c_str()),
                    COL_BLUE_DARK, 18, true);
-        drawTextAt(380, 498, setupRandomLayout ? L"" : L"", COL_SUBTEXT, 15, false);
     }
     else {
         drawTextAt(260, 240, L"模式说明", COL_TEXT, 18, true);
@@ -1629,7 +1625,6 @@ void App::renderSetup()
                     COL_TEXT, 17, false, 30);
         drawTextAt(380, 420, L"红方：玩家", COL_RED_DARK, 18, true);
         drawTextAt(380, 450, L"蓝方：玩家", COL_BLUE_DARK, 18, true);
-        drawTextAt(380, 498, L"", COL_SUBTEXT, 15, false);
     }
 
     setlinecolor(COL_GRID);
@@ -1809,7 +1804,6 @@ void App::renderPlaying()
     else {
         drawTextAt(px + 100, 232, L"—", COL_SUBTEXT, 28, true);
     }
-    drawTextAt(px + 100, 268, moving ? L"" : L"", COL_SUBTEXT, 14, false);
     line(px, 296, right, 296);
 
     // 上一步
@@ -1947,9 +1941,6 @@ void App::renderReplay()
         drawTextAt(px, y + 8, resultText, COL_GOLD, 18, true);
     }
 
-    drawWrapped(px, 492, right - px, L"快捷键：空格 播放/暂停，←/→ 上一步/下一步，Esc 返回。", COL_SUBTEXT, 14, false,
-                20);
-
     std::wstring speedLabel;
     if (replaySpeed <= 0) speedLabel = L"速度 0.5x";
     else if (replaySpeed == 1) speedLabel = L"速度 1x";
@@ -1960,7 +1951,7 @@ void App::renderReplay()
 
 void App::renderLists(Screen screen)
 {
-    renderHeader();
+    renderHeader(false);
     bool isSave = (screen == Screen::SaveList);
     drawTextAt(160, 92, isSave ? L"继续游戏（存档）" : L"对局回放", COL_TEXT, 26, true);
     drawTextAt(160, 126, isSave ? L"存档目录：saves/" : L"回放目录：replays/", COL_SUBTEXT, 14, false);
